@@ -1,0 +1,156 @@
+use std::sync::Arc;
+
+use anyhow::Result;
+use async_trait::async_trait;
+use sqlx::{Pool, Sqlite};
+
+use crate::app_store::{Project, ProjectsDao};
+
+type ProjectDbProjection = (
+    String,         // Id
+    String,         // DirPath
+    String,         // Name
+    Option<String>, // Icon uri
+    i64,            // CreateAt
+    i64,            // UpdatedAt
+);
+
+pub struct SqliteProjectsDao {
+    pool: Arc<Pool<Sqlite>>,
+}
+
+impl SqliteProjectsDao {
+    pub fn new(pool: Pool<Sqlite>) -> Self {
+        Self {
+            pool: Arc::new(pool),
+        }
+    }
+}
+
+#[async_trait]
+impl ProjectsDao for SqliteProjectsDao {
+    async fn add_project(&self, project: Project) -> Result<()> {
+        sqlx::query(
+            r#"
+                INSERT INTO projects(id, dir_path, name, icon, created_at, updated_at)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+            "#,
+        )
+        .bind(project.id)
+        .bind(project.dir_path)
+        .bind(project.name)
+        .bind(project.icon)
+        .bind(project.created_at)
+        .bind(project.update_at)
+        .execute(self.pool.as_ref())
+        .await?;
+        Ok(())
+    }
+
+    async fn get_projects(&self) -> Vec<Project> {
+        sqlx::query_as::<_, ProjectDbProjection>(
+            r#"
+            SELECT id, dir_path, name, icon, created_at, updated_at
+            FROM projects
+            ORDER BY updated_at
+            "#,
+        )
+        .fetch_all(self.pool.as_ref())
+        .await
+        .unwrap_or(vec![])
+        .into_iter()
+        .map(
+            |(id, dir_path, name, icon, created_at, updated_at)| Project {
+                id: id,
+                dir_path: dir_path,
+                name: name,
+                icon: icon,
+                created_at: created_at,
+                update_at: updated_at,
+            },
+        )
+        .collect::<Vec<Project>>()
+    }
+
+    async fn get_project(&self, id: String) -> Option<Project> {
+        sqlx::query_as::<_, ProjectDbProjection>(
+            r#"
+            SELECT id, dir_path, name, icon, created_at, updated_at
+            FROM projects
+            WHERE id = ?1
+            "#,
+        )
+        .bind(id)
+        .fetch_optional(self.pool.as_ref())
+        .await
+        .ok()?
+        .map(
+            |(id, dir_path, name, icon, created_at, updated_at)| Project {
+                id: id,
+                dir_path: dir_path,
+                name: name,
+                icon: icon,
+                created_at: created_at,
+                update_at: updated_at,
+            },
+        )
+    }
+
+    async fn update_project(&self, project: Project) -> Result<()> {
+        sqlx::query(
+            r#"
+            UPDATE projects SET(
+                name = ?1,
+                icon = ?2,
+                updated_at = ?3
+            )
+            WHERE id = ?4
+            "#,
+        )
+        .bind(project.name)
+        .bind(project.icon)
+        .bind(project.update_at)
+        .bind(project.id)
+        .execute(self.pool.as_ref())
+        .await?;
+
+        Ok(())
+    }
+
+    async fn remove_project(&self, id: &String) -> Result<()> {
+        sqlx::query("DELETE FROM projects WHERE id = ?1")
+            .bind(id)
+            .execute(self.pool.as_ref())
+            .await?;
+
+        Ok(())
+    }
+
+    async fn search_project(&self, query: String) -> Vec<Project> {
+        sqlx::query_as::<_, ProjectDbProjection>(
+            r#"
+            SELECT id, dir_path, name, icon, created_at, updated_at
+            FROM projects
+            WHERE dir_path LIKE '%?1%' OR name LIKE '%?1%'
+            GROUP BY id
+            ORDER BY updated_at
+            "#,
+        )
+        .bind(query)
+        .fetch_all(self.pool.as_ref())
+        .await
+        .unwrap_or(vec![])
+        .into_iter()
+        .map(
+            |(id, dir_path, name, icon, created_at, updated_at)| Project {
+                id: id,
+                dir_path: dir_path,
+                name: name,
+                icon: icon,
+                created_at: created_at,
+                update_at: updated_at,
+            },
+        )
+        .collect::<Vec<Project>>()
+    }
+}

@@ -1,0 +1,9 @@
+# Standard Cargo build output
+target/
+# VS Code specific files (optional, can be added if not generated automatically)
+.vscode/
+*.vsix
+out
+node_modules
+.vscode-test
+rls*.log
