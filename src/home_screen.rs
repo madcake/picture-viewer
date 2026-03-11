@@ -1,15 +1,8 @@
 use gpui::{
-    App, AppContext, Bounds, Context, Entity, IntoElement, ParentElement, Pixels, Render,
-    SharedString, Styled, Subscription, TitlebarOptions, Window, WindowBounds, WindowOptions, div,
-    px,
+    App, AppContext, Bounds, Context, Entity, IntoElement, ParentElement, PathPromptOptions, Pixels, Render, SharedString, Styled, Subscription, TitlebarOptions, Window, WindowBounds, WindowOptions, div, px
 };
 use gpui_component::{
-    ActiveTheme, Icon, IconName, IndexPath, Root, Sizable,
-    button::{Button, ButtonVariants},
-    h_flex,
-    input::{Input, InputEvent, InputState},
-    list::{List, ListDelegate, ListEvent, ListItem, ListState},
-    neutral_500, v_flex,
+    ActiveTheme, Icon, IconName, IndexPath, Root, Sizable, WindowExt, button::{Button, ButtonVariants}, h_flex, input::{Input, InputEvent, InputState}, list::{List, ListDelegate, ListEvent, ListItem, ListState}, neutral_500, notification::Notification, v_flex
 };
 
 use crate::{
@@ -94,15 +87,16 @@ impl HomeScreen {
 
     fn filter_projects(
         &mut self,
-        state: &Entity<InputState>,
+        _state: &Entity<InputState>,
         event: &InputEvent,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let text = state.read(cx).value();
+        let app_config = AppConfigRepositoryState::entity(cx);
+
         match event {
             InputEvent::Change => {
-                println!("Search input changed: {}", text);
+                self.refresh_projects_list(&app_config, &AppConfigEvent::UpdateProject, window, cx)
             }
             InputEvent::PressEnter { secondary } => {
                 println!("Search input Pressed Enter. Secondary is : {}", secondary)
@@ -119,8 +113,9 @@ impl HomeScreen {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let query = self.projects_text_filter.read(cx).value();
         let list_state = self.projects.clone();
-        let task = app_config.get_all_projects(cx);
+        let task = app_config.get_all_projects(query.as_str(), cx);
 
         cx.spawn(async move |_, cx| {
             let items = task.await;
@@ -135,7 +130,8 @@ impl HomeScreen {
 }
 
 impl Render for HomeScreen {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let dialog_layer = Root::render_dialog_layer(window, cx);
         v_flex()
             // .track_focus(&self.focus_handle)
             // .on_action(cx.listener(Self::selected_company))
@@ -160,13 +156,78 @@ impl Render for HomeScreen {
                     .child(
                         Button::new("new_project")
                             .label("New Project")
-                            .on_click(cx.listener(|_, _, _, cx| {
-                                let task = AppConfigRepositoryState::repository(cx).add_project(
-                                    "/home/madcake".to_string(),
-                                    "Test 1".to_string(),
-                                    cx,
-                                );
-                                cx.spawn(async move |_, _| task.await).detach();
+                            .on_click(cx.listener(|_view, _evt, window, cx| {
+                                window.open_dialog(cx, |dialog, _, _| {
+                                    dialog
+                                        .title("Open Project")
+                                        .child(
+                                            v_flex().child(
+                                                h_flex()
+                                                    .child(div().w_24().child("Name"))
+                                                    .child(div().flex_1().child("Project Name")),
+                                            )
+                                            .child(
+                                                h_flex()
+                                                    .child(div().w_24().child("Location"))
+                                                    .child(div().flex_1().child(
+                                                        Button::new("project-location")
+                                                        .label("Project Location")
+                                                        .on_click(|_evt, window, cx| {
+                                                            window.push_notification(Notification::info("Opening file dialog..."), cx);
+                                                            
+                                                            cx.spawn(async move |cx| {
+                                                                let receiver = cx.update(|cx| {
+                                                                    cx.prompt_for_paths(PathPromptOptions {
+                                                                        files: false,
+                                                                        directories: true,
+                                                                        multiple: false,
+                                                                        prompt: None,
+                                                                    })
+                                                                });
+                                                            
+                                                                if let Ok(receiver) = receiver {
+                                                                    if let Ok(Ok(Some(paths))) = receiver.await {
+                                                                        if let Some(path) = paths.first() {
+                                                                            let path = path.clone();
+                                                                            println!("Selected path: {:?}", path);
+                                                                            // view.update(cx, |view, cx| {
+                                                                            //     view.pending_notifications.push(
+                                                                            //         Notification::success(format!("Selected: {}", path.display()))
+                                                                            //     );
+                                                                            //     cx.notify();
+                                                                            // }).ok();
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }).detach();
+                                                        })
+                                                    )
+                                                ),
+                                            ),
+                                        )
+                                        // v_flex().gap_3().child("Please enter your details:"), // .child(Input::new(&input)),
+                                        // )
+                                        .footer(|_, _, _, _| {
+                                            vec![
+                                                Button::new("ok").primary().label("Ok").on_click(
+                                                    |_, window, cx| {
+                                                        window.close_dialog(cx);
+                                                    },
+                                                ),
+                                                Button::new("cancel").label("Cancel").on_click(
+                                                    |_, window, cx| {
+                                                        window.close_dialog(cx);
+                                                    },
+                                                ),
+                                            ]
+                                        })
+                                })
+                                // let task = AppConfigRepositoryState::repository(cx).add_project(
+                                //     "/home/madcake/store".to_string(),
+                                //     "Test 1".to_string(),
+                                //     cx,
+                                // );
+                                // cx.spawn(async move |_, _| task.await).detach();
                             })),
                     )
                     .child(
@@ -174,7 +235,7 @@ impl Render for HomeScreen {
                             .label("Open")
                             .on_click(cx.listener(|_, _, _, cx| {
                                 let task = AppConfigRepositoryState::repository(cx).add_project(
-                                    "/home/madcake".to_string(),
+                                    "/home/madcake/data".to_string(),
                                     "Test 2".to_string(),
                                     cx,
                                 );
@@ -183,6 +244,7 @@ impl Render for HomeScreen {
                     ),
             )
             .child(List::new(&self.projects).flex_1().w_full())
+            .children(dialog_layer)
     }
 }
 

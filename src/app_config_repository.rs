@@ -15,7 +15,7 @@ pub struct AppConfigRepositoryState {
 }
 
 pub trait AppConfigRepository {
-    fn get_all_projects(&self, cx: &App) -> Task<Vec<Project>>;
+    fn get_all_projects(&self, filter_query: &str, cx: &App) -> Task<Vec<Project>>;
     fn add_project(&self, dir_path: String, name: String, cx: &App) -> Task<()>;
     fn remove_project(&self, project_id: String, cx: &App) -> Task<()>;
 }
@@ -60,10 +60,11 @@ impl AppConfigRepositoryState {
 }
 
 impl AppConfigRepository for Entity<AppConfigRepositoryState> {
-    fn get_all_projects(&self, cx: &App) -> Task<Vec<Project>> {
+    fn get_all_projects(&self, filter_query: &str, cx: &App) -> Task<Vec<Project>> {
         let dao = self.read(cx).projects_dao.clone();
+        let filter_query = filter_query.to_string();
         cx.background_executor()
-            .spawn(async move { dao.get_projects().await })
+            .spawn(async move { dao.search_project(filter_query).await })
     }
 
     fn add_project(&self, dir_path: String, name: String, cx: &App) -> Task<()> {
@@ -93,7 +94,6 @@ impl AppConfigRepository for Entity<AppConfigRepositoryState> {
 }
 
 impl AppConfigRepositoryState {
-
     pub async fn update_project(project: Project, cx: &mut App) -> Result<(), anyhow::Error> {
         let entity = Self::entity(cx);
         // Add new project to store. Return error.

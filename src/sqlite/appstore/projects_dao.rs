@@ -131,9 +131,9 @@ impl ProjectsDao for SqliteProjectsDao {
             r#"
             SELECT id, dir_path, name, icon, created_at, updated_at
             FROM projects
-            WHERE dir_path LIKE '%?1%' OR name LIKE '%?1%'
+            WHERE dir_path LIKE concat('%', ?1, '%') OR name LIKE concat('%', ?1, '%')
             GROUP BY id
-            ORDER BY updated_at
+            ORDER BY updated_at DESC
             "#,
         )
         .bind(query)
