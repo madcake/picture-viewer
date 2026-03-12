@@ -165,7 +165,7 @@ impl Render for HomeScreen {
                         Button::new("new_project")
                             .label("New Project")
                             .on_click(cx.listener(|_, _, _, cx| {
-                                let _ = NewProjectScreen::run(cx).expect("can't open window"); // TODO: Save descriptor to controll. WindowHandle has few flags as example isActive
+                                let _ = NewProjectScreen::run(cx);
                             })),
                     )
                     .child(
@@ -245,6 +245,7 @@ impl ListDelegate for RecentProjectsDelegate {
                                     let project_id = item.id.clone();
 
                                     cx.listener(move |_, _, _, cx| {
+                                        // TODO: Move to screen method
                                         let task = AppConfigRepositoryState::repository(cx)
                                             .remove_project(project_id.clone(), cx);
                                         cx.spawn(async move |_, _| task.await).detach();

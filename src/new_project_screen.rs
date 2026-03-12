@@ -25,7 +25,7 @@ impl NewProjectScreen {
                     title: Some(SharedString::from("Create Project")),
                     ..Default::default()
                 }),
-                kind: gpui::WindowKind::Normal,
+                kind: gpui::WindowKind::PopUp,
                 ..Default::default()
             },
             |window, cx| {
