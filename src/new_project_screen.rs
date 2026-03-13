@@ -1,50 +1,99 @@
 use gpui::{
-    App, AppContext, Bounds, Entity, ParentElement, PathPromptOptions, Render, SharedString,
-    Styled, TitlebarOptions, Window, WindowBounds, WindowOptions, div, px, size,
+    AnyWindowHandle, App, AppContext, Bounds, Context, Entity, ParentElement, PathPromptOptions,
+    Render, SharedString, Styled, Subscription, TitlebarOptions, Window, WindowBounds,
+    WindowOptions, div, px, size,
 };
 use gpui_component::{
     Icon, IconName, Root,
     button::{Button, ButtonVariants},
     h_flex,
-    input::{Input, InputState},
+    input::{Input, InputEvent, InputState},
     neutral_500, v_flex,
 };
 
 pub struct NewProjectScreen {
     name: Entity<InputState>,
     localtion: Entity<InputState>,
+    parent_window: Option<AnyWindowHandle>,
+    selected_location: Option<SharedString>,
+    _subscribtions: Vec<Subscription>,
 }
 
 impl NewProjectScreen {
-    pub fn run(cx: &mut App) -> Result<gpui::WindowHandle<Root>, anyhow::Error> {
+    pub fn run(parent_window: Option<AnyWindowHandle>, cx: &mut App) {
         let bounds = Bounds::centered(None, size(px(600.0), px(200.0)), cx);
-        cx.open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                titlebar: Some(TitlebarOptions {
-                    title: Some(SharedString::from("Create Project")),
+
+        cx.spawn(async move |cx| {
+            cx.open_window(
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    titlebar: Some(TitlebarOptions {
+                        title: Some(SharedString::from("Create Project")),
+                        ..Default::default()
+                    }),
+                    kind: gpui::WindowKind::Normal,
                     ..Default::default()
-                }),
-                kind: gpui::WindowKind::PopUp,
-                ..Default::default()
-            },
-            |window, cx| {
-                let view = NewProjectScreen::view(window, cx);
-                cx.new(|cx| Root::new(view, window, cx))
-            },
-        )
+                },
+                |window, cx| {
+                    let view = NewProjectScreen::view(parent_window, window, cx);
+                    cx.new(|cx| Root::new(view, window, cx))
+                },
+            )
+        })
+        .detach();
     }
-    pub fn view(window: &mut Window, cx: &mut App) -> Entity<NewProjectScreen> {
-        cx.new(|cx| Self::new(window, cx))
+    pub fn view(
+        parent_window: Option<AnyWindowHandle>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Entity<NewProjectScreen> {
+        cx.new(|cx| Self::new(parent_window, window, cx))
     }
 
-    fn new(window: &mut Window, cx: &mut App) -> Self {
+    fn new(
+        parent_window: Option<AnyWindowHandle>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let name_input_state = cx.new(|cx| InputState::new(window, cx).placeholder("Project Name"));
-        let location_input_name =
+        let location_input_state =
             cx.new(|cx| InputState::new(window, cx).placeholder("Project Localtion"));
+
+        let subscribtions = vec![cx.subscribe_in(
+            &location_input_state,
+            window,
+            |screen, _, evt: &InputEvent, _, _| match evt {
+                InputEvent::Change => screen.selected_location = None,
+                InputEvent::PressEnter { secondary: _ } => screen.selected_location = None,
+                _ => (),
+            },
+        )];
+
         NewProjectScreen {
             name: name_input_state,
-            localtion: location_input_name,
+            localtion: location_input_state,
+            parent_window: parent_window,
+            selected_location: None,
+            _subscribtions: subscribtions,
+        }
+    }
+
+    fn close_parent(&mut self, cx: &mut App) {
+        if let Some(parent_window) = self.parent_window {
+            cx.spawn(async move |cx| {
+                cx.update(|cx| {
+                    if let Some(handle) = cx
+                        .windows()
+                        .iter()
+                        .find(|item| item.window_id() == parent_window.window_id())
+                    {
+                        let _ = handle.update(cx, |_, window, _| {
+                            window.remove_window();
+                        });
+                    }
+                })
+            })
+            .detach();
         }
     }
 }
@@ -52,9 +101,15 @@ impl NewProjectScreen {
 impl Render for NewProjectScreen {
     fn render(
         &mut self,
-        _window: &mut Window,
-        _cx: &mut gpui::Context<Self>,
+        window: &mut Window,
+        cx: &mut gpui::Context<Self>,
     ) -> impl gpui::IntoElement {
+        if let Some(selected_location) = self.selected_location.clone() {
+            self.localtion.update(cx, |state, cx| {
+                state.set_value(selected_location, window, cx);
+            });
+            self.selected_location = None
+        }
         v_flex()
             .size_full()
             .px_4()
@@ -81,9 +136,8 @@ impl Render for NewProjectScreen {
                                             .text_color(neutral_500())
                                             .size_6(),
                                     )
-                                    .on_click(|_, _, cx| {
-                                        println!("Show select location dialog");
-                                        cx.spawn(async move |cx| {
+                                    .on_click(cx.listener(|_, _, _, cx| {
+                                        cx.spawn(async move |screen, cx| {
                                             let receiver = cx.update(|cx| {
                                                 cx.prompt_for_paths(PathPromptOptions {
                                                     files: false,
@@ -96,14 +150,23 @@ impl Render for NewProjectScreen {
                                             if let Ok(receiver) = receiver {
                                                 if let Ok(Ok(Some(paths))) = receiver.await {
                                                     if let Some(path) = paths.first() {
-                                                        let path = path.clone();
-                                                        println!("Selected path: {:?}", path);
+                                                        let path = path
+                                                            .to_str()
+                                                            .unwrap_or("~/")
+                                                            .to_string();
+                                                        let path = SharedString::from(path);
+                                                        let _ =
+                                                            screen.update(cx, move |screen, cx| {
+                                                                screen.selected_location =
+                                                                    Some(path);
+                                                                cx.notify();
+                                                            });
                                                     }
                                                 }
                                             }
                                         })
                                         .detach();
-                                    }),
+                                    })),
                             ),
                         ),
                     ),
@@ -120,9 +183,11 @@ impl Render for NewProjectScreen {
                         Button::new("ok")
                             .primary()
                             .label("Ok")
-                            .on_click(|_, window, _cx| {
+                            .on_click(cx.listener(|screen, _, window, cx| {
+                                screen.close_parent(cx);
+                                // TODO: Create new project
                                 window.remove_window();
-                            }),
+                            })),
                     )
                     .child(
                         Button::new("cancel")

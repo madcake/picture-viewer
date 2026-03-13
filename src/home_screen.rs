@@ -164,9 +164,11 @@ impl Render for HomeScreen {
                     .child(
                         Button::new("new_project")
                             .label("New Project")
-                            .on_click(cx.listener(|_, _, _, cx| {
-                                let _ = NewProjectScreen::run(cx);
-                            })),
+                            .on_click(cx.listener(
+                                |_: &mut HomeScreen, _, window: &mut Window, cx| {
+                                    NewProjectScreen::run(Some(window.window_handle()), cx);
+                                },
+                            )),
                     )
                     .child(
                         Button::new("open_project")
