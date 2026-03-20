@@ -11,6 +11,7 @@ pub struct Project {
     pub dir_path: String,
     pub name: String,
     pub icon: Option<String>,
+    pub is_active: bool,
     pub created_at: i64,
     pub update_at: i64,
 }
@@ -23,6 +24,7 @@ impl Project {
             dir_path: dir_path,
             name: name,
             icon: None,
+            is_active: true,
             created_at: local_now_time,
             update_at: local_now_time,
         }

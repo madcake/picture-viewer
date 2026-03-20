@@ -1,3 +1,5 @@
+use std::{fs, path::Path};
+
 use gpui::{
     AnyWindowHandle, App, AppContext, Bounds, Context, Entity, ParentElement, PathPromptOptions,
     Render, SharedString, Styled, Subscription, TitlebarOptions, Window, WindowBounds,
@@ -10,6 +12,8 @@ use gpui_component::{
     input::{Input, InputEvent, InputState},
     neutral_500, v_flex,
 };
+
+use crate::app_config_repository::{AppConfigRepository, AppConfigRepositoryState};
 
 pub struct NewProjectScreen {
     name: Entity<InputState>,
@@ -55,7 +59,14 @@ impl NewProjectScreen {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let name_input_state = cx.new(|cx| InputState::new(window, cx).placeholder("Project Name"));
+        let default_project_name = cx
+            .background_executor()
+            .block(AppConfigRepositoryState::repository(cx).get_next_project_name(cx));
+        let name_input_state = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("Project Name")
+                .default_value(default_project_name)
+        });
         let location_input_state =
             cx.new(|cx| InputState::new(window, cx).placeholder("Project Localtion"));
 
@@ -78,7 +89,7 @@ impl NewProjectScreen {
         }
     }
 
-    fn close_parent(&mut self, cx: &mut App) {
+    fn close_parent(&self, cx: &mut App) {
         if let Some(parent_window) = self.parent_window {
             cx.spawn(async move |cx| {
                 cx.update(|cx| {
@@ -95,6 +106,56 @@ impl NewProjectScreen {
             })
             .detach();
         }
+    }
+
+    fn on_create_project(&self, window: &mut Window, cx: &mut App) {
+        let name = self.name.read(cx).value().to_string();
+        let location = self.localtion.read(cx).value().to_string();
+
+        if name.is_empty() {
+            panic!("Name is empty")
+        }
+
+        if location.is_empty() {
+            panic!("Location is empty!")
+        }
+
+        let path = Path::new(location.as_str());
+        if !path.exists() {
+            fs::create_dir_all(path).expect("Cant't create project path");
+        }
+        let task = AppConfigRepositoryState::repository(cx).add_project(location, name, cx);
+        cx.background_executor().block(task);
+
+        self.close_parent(cx);
+        window.remove_window();
+    }
+
+    fn on_select_path(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |screen, cx| {
+            let receiver = cx.update(|cx| {
+                cx.prompt_for_paths(PathPromptOptions {
+                    files: false,
+                    directories: true,
+                    multiple: false,
+                    prompt: None,
+                })
+            });
+
+            if let Ok(receiver) = receiver {
+                if let Ok(Ok(Some(paths))) = receiver.await {
+                    if let Some(path) = paths.first() {
+                        let path = path.to_str().unwrap_or("~/").to_string();
+                        let path = SharedString::from(path);
+                        let _ = screen.update(cx, move |screen, cx| {
+                            screen.selected_location = Some(path);
+                            cx.notify();
+                        });
+                    }
+                }
+            }
+        })
+        .detach();
     }
 }
 
@@ -136,36 +197,8 @@ impl Render for NewProjectScreen {
                                             .text_color(neutral_500())
                                             .size_6(),
                                     )
-                                    .on_click(cx.listener(|_, _, _, cx| {
-                                        cx.spawn(async move |screen, cx| {
-                                            let receiver = cx.update(|cx| {
-                                                cx.prompt_for_paths(PathPromptOptions {
-                                                    files: false,
-                                                    directories: true,
-                                                    multiple: false,
-                                                    prompt: None,
-                                                })
-                                            });
-
-                                            if let Ok(receiver) = receiver {
-                                                if let Ok(Ok(Some(paths))) = receiver.await {
-                                                    if let Some(path) = paths.first() {
-                                                        let path = path
-                                                            .to_str()
-                                                            .unwrap_or("~/")
-                                                            .to_string();
-                                                        let path = SharedString::from(path);
-                                                        let _ =
-                                                            screen.update(cx, move |screen, cx| {
-                                                                screen.selected_location =
-                                                                    Some(path);
-                                                                cx.notify();
-                                                            });
-                                                    }
-                                                }
-                                            }
-                                        })
-                                        .detach();
+                                    .on_click(cx.listener(|screen, _, _, cx| {
+                                        screen.on_select_path(cx);
                                     })),
                             ),
                         ),
@@ -184,9 +217,7 @@ impl Render for NewProjectScreen {
                             .primary()
                             .label("Ok")
                             .on_click(cx.listener(|screen, _, window, cx| {
-                                screen.close_parent(cx);
-                                // TODO: Create new project
-                                window.remove_window();
+                                screen.on_create_project(window, cx);
                             })),
                     )
                     .child(

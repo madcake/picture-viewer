@@ -18,6 +18,7 @@ pub trait AppConfigRepository {
     fn get_all_projects(&self, filter_query: &str, cx: &App) -> Task<Vec<Project>>;
     fn add_project(&self, dir_path: String, name: String, cx: &App) -> Task<()>;
     fn remove_project(&self, project_id: String, cx: &App) -> Task<()>;
+    fn get_next_project_name(&self, cx: &App) -> Task<String>;
 }
 
 struct GlobalAppConfigRepository(Entity<AppConfigRepositoryState>);
@@ -89,6 +90,33 @@ impl AppConfigRepository for Entity<AppConfigRepositoryState> {
                 })
                 .await;
             let _ = entity.update(cx, |_, cx| cx.emit(AppConfigEvent::AddProject));
+        })
+    }
+
+    fn get_next_project_name(&self, cx: &App) -> Task<String> {
+        let dao = self.read(cx).projects_dao.clone();
+        cx.background_executor().spawn(async move {
+            let projects = dao.get_projects().await;
+            let default_number = projects
+                .into_iter()
+                .map(|item| {
+                    let parts: Vec<&str> = item.name.split('-').collect();
+                    if let Some(first) = parts.first()
+                        && (*first).trim().to_lowercase() == String::from("project")
+                    {
+                        parts
+                            .last()
+                            .unwrap_or(&"0")
+                            .trim()
+                            .parse::<i32>()
+                            .unwrap_or(0)
+                    } else {
+                        0
+                    }
+                })
+                .max()
+                .unwrap_or(0);
+            format!("Project-{}", default_number + 1)
         })
     }
 }
