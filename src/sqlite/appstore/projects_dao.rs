@@ -4,10 +4,7 @@ use anyhow::Result;
 use async_trait::async_trait;
 use sqlx::{Pool, Sqlite};
 
-use crate::{
-    app_store::{Project, ProjectsDao},
-    sqlite::appstore::sqlite_appstore::SqliteProjectState,
-};
+use crate::{app_store::ProjectsDao, models::Project, sqlite::appstore::sqlite_appstore::SqliteProjectState};
 
 type ProjectDbProjection = (
     String,             // Id

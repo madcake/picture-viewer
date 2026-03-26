@@ -2,10 +2,7 @@ use std::sync::Arc;
 
 use gpui::{App, AppContext, Context, Entity, EventEmitter, Global, Task};
 
-use crate::{
-    app_state::AppState,
-    app_store::{Project, ProjectsDao},
-};
+use crate::{app_state::AppState, app_store::ProjectsDao, models::Project};
 
 // Repository have to next parts:
 // 1. RepositoryState (hold states)
@@ -69,6 +66,7 @@ impl AppConfigRepository for Entity<AppConfigRepositoryState> {
     }
 
     fn add_project(&self, dir_path: String, name: String, cx: &App) -> Task<()> {
+        // TODO: Return new project
         let project = Project::new(dir_path, name);
         let dao = self.read(cx).projects_dao.clone();
         let entity = self.clone();

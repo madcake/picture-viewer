@@ -13,7 +13,11 @@ use gpui_component::{
     neutral_500, v_flex,
 };
 
-use crate::app_config_repository::{AppConfigRepository, AppConfigRepositoryState};
+use crate::{
+    app_config_repository::{AppConfigRepository, AppConfigRepositoryState},
+    models::Project,
+    project_workspace::ProjectWorkspace,
+};
 
 pub struct NewProjectScreen {
     name: Entity<InputState>,
@@ -46,6 +50,7 @@ impl NewProjectScreen {
         })
         .detach();
     }
+
     pub fn view(
         parent_window: Option<AnyWindowHandle>,
         window: &mut Window,
@@ -109,6 +114,7 @@ impl NewProjectScreen {
     }
 
     fn on_create_project(&self, window: &mut Window, cx: &mut App) {
+        println!("On create project");
         let name = self.name.read(cx).value().to_string();
         let location = self.localtion.read(cx).value().to_string();
 
@@ -119,16 +125,26 @@ impl NewProjectScreen {
         if location.is_empty() {
             panic!("Location is empty!")
         }
-
+        println!("On create project: check path");
         let path = Path::new(location.as_str());
         if !path.exists() {
             fs::create_dir_all(path).expect("Cant't create project path");
         }
-        let task = AppConfigRepositoryState::repository(cx).add_project(location, name, cx);
-        cx.background_executor().block(task);
+        println!("Path is ok");
+        let task = AppConfigRepositoryState::repository(cx).add_project(
+            location.clone(),
+            name.clone(),
+            cx,
+        );
+        println!("Create project save task");
 
+        let _ = cx.background_executor().spawn(task).detach();
+
+        println!("Project saved");
         self.close_parent(cx);
         window.remove_window();
+        println!("Run workspaces");
+        ProjectWorkspace::run(Project::new(location, name), cx);
     }
 
     fn on_select_path(&mut self, cx: &mut Context<Self>) {

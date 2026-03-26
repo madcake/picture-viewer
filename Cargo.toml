@@ -22,3 +22,6 @@ dirs = "6.0.0"
 # tokio 
 gpui-tokio-bridge = "0.1"
 tokio = { version = "1", features = ["full"] }
+notify = "8.2.0"
+walkdir = "2.5.0"
+futures = { version = "0.3" }

@@ -14,7 +14,7 @@ use gpui_component::{
 
 use crate::{
     app_config_repository::{AppConfigEvent, AppConfigRepository, AppConfigRepositoryState},
-    app_store::Project,
+    models::Project,
     new_project_screen::NewProjectScreen,
 };
 
