@@ -36,7 +36,7 @@ impl ExplorerPanel {
             async move |panel, cx| {
                 let (tx, mut rx) = mpsc::unbounded();
 
-                let watch_task = cx.background_executor().spawn({
+                let _watch_task = cx.background_executor().spawn({
                     let project = project.clone();
                     async move {
                         println!("Get watcher");
@@ -61,36 +61,6 @@ impl ExplorerPanel {
                     }
                 });
 
-                println!("Listen changes");
-
-                // let _ = cx.spawn({
-                //     let _watch_task = watch_task;
-                //     async move |cx| {
-                //         while let Some(_) = rx.next().await {
-                //             println!("Get changes");
-
-                //             let items = Self::indexing(project.dir_path.clone());
-                //             let _ = panel.update(cx, |panel, cx| {
-                //                 panel.items = items.clone();
-                //                 let mut tree_items = vec![];
-
-                //                 for item in items {
-                //                     if item.parent_item_id == project.dir_path {
-                //                         tree_items.push(TreeItem::new(item.id, item.name));
-                //                     }
-                //                 }
-                //                 panel.tree_state.update(cx, move |state, cx| {
-                //                     println!("Update Tree!");
-                //                     state.set_items(tree_items, cx);
-                //                     cx.notify();
-                //                 })
-                //             });
-                //         }
-                //     }
-                // });
-
-                println!("Listen changes");
-
                 while let Some(_) = rx.next().await {
                     println!("Get changes");
 
@@ -112,24 +82,6 @@ impl ExplorerPanel {
                         })
                     });
                 }
-
-                // cx.background_executor()
-                //     .spawn({
-                //         let project = project.clone();
-                //         async move {
-                //             let _watch_task = watch_task;
-
-                //             println!("Listen changes");
-
-                //             while let Some(_) = rx.next().await {
-                //                 println!("Get changes");
-
-                //                 let items = Self::indexing(project.dir_path.clone());
-                //                 println!("{:?}", items);
-                //             }
-                //         }
-                //     })
-                //     .detach();
             }
         })];
 
@@ -196,11 +148,11 @@ impl ExplorerPanel {
 impl Render for ExplorerPanel {
     fn render(
         &mut self,
-        window: &mut gpui::Window,
-        cx: &mut Context<Self>,
+        _window: &mut gpui::Window,
+        _cx: &mut Context<Self>,
     ) -> impl gpui::IntoElement {
         v_flex().w_full().child(
-            Tree::new(&self.tree_state, |index, entry, selected, window, cx| {
+            Tree::new(&self.tree_state, |index, entry, _selected, _window, cx| {
                 let item = entry.item();
                 let icon = if !entry.is_folder() {
                     IconName::File
