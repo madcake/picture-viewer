@@ -16,6 +16,7 @@ use crate::{
     app_config_repository::{AppConfigEvent, AppConfigRepository, AppConfigRepositoryState},
     models::Project,
     new_project_screen::NewProjectScreen,
+    project_workspace::ProjectWorkspace,
 };
 
 pub struct HomeScreen {
@@ -82,11 +83,13 @@ impl HomeScreen {
         &mut self,
         _: Entity<ListState<RecentProjectsDelegate>>,
         event: &ListEvent,
-        _cx: &mut Context<HomeScreen>,
+        cx: &mut Context<HomeScreen>,
     ) {
         match event {
             ListEvent::Confirm(ix) => {
-                // TODO: Open project.
+                let project = self.projects.read(cx).delegate().items[ix.row].clone();
+                ProjectWorkspace::run(project, cx);
+                
                 println!("List Confirmed: {:?}", ix);
             }
             _ => (),
@@ -189,7 +192,7 @@ impl Render for HomeScreen {
 }
 
 struct RecentProjectsDelegate {
-    items: Vec<Project>,
+    pub items: Vec<Project>,
     selected_index: Option<IndexPath>,
 }
 

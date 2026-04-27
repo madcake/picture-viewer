@@ -59,8 +59,24 @@ fn main() {
         AppState::init(cx);
         AppConfigRepositoryState::init(cx);
 
+        // TODO: Return it later:
+        // let get_projects_task = AppConfigRepositoryState::repository(cx).get_all_projects("", cx);
+        // let projects = cx.background_executor().block(get_projects_task);
+
+        // let active_projects = projects
+        //     .into_iter()
+        //     .filter(|item| item.is_active)
+        //     .collect::<Vec<Project>>();
+        // let show_home_screen = active_projects.len() == 0;
+
+        // active_projects.into_iter().for_each(|item| {
+        //     ProjectWorkspace::run(item, cx);
+        // });
+
+        // if show_home_screen {
         let start_bounds = Bounds::centered(None, size(px(600.0), px(600.0)), cx);
         let _ = HomeScreen::run(start_bounds, cx);
+        // }
         cx.activate(true);
     });
 }

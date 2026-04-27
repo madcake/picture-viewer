@@ -56,16 +56,12 @@ impl Render for ProjectWorkspace {
             .child(
                 resizable_panel()
                     .size(px(300.))
-                    .size_range(px(200.)..px(500.))
+                    // .size_range(px(200.)..px(500.))
                     .child(
                         v_resizable("sidebar")
                             // .with_state(&self.bottom_state.clone())
-                            .child(
-                                resizable_panel()
-                                    .size(px(200.))
-                                    .child(self.explorer_panel.clone()),
-                            )
-                            .child(resizable_panel().child("Outline")),
+                            .child(resizable_panel().child(self.explorer_panel.clone()))
+                            .child(resizable_panel().size(px(200.)).child("Outline")),
                     ),
             )
             .child(
